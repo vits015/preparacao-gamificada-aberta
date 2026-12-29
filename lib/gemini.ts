@@ -1,6 +1,6 @@
 const chave = () => process.env.GEMINI_API_KEY || "";
-const modelo = () => process.env.GEMINI_MODEL || "gemini-2.5-flash";
-const modeloVoz = () => process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+const modelo = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const modeloVoz = () => process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
 
 export const geminiConfigurado = () => Boolean(chave());
 
@@ -18,7 +18,8 @@ async function chamar(body: unknown, model: string) {
   if (!res.ok) {
     const msg = String(data?.error?.message || "");
     if (res.status === 429) throw new Error("A cota gratuita de IA acabou por agora (o plano gratuito limita chamadas por minuto e por dia). Espere um minuto e tente de novo; se continuar, só amanhã.");
-    if (res.status === 400 && /model|not found|not supported/i.test(msg)) throw new Error("O modelo de IA configurado não está disponível para esta chave. Confira GEMINI_MODEL/GEMINI_TTS_MODEL na Vercel.");
+    if (/no longer available|not available to new users|is not found|not supported|deprecated|retired|shutdown/i.test(msg)) throw new Error("O modelo de IA configurado foi aposentado pelo Google para contas novas. Atualize GEMINI_MODEL/GEMINI_TTS_MODEL na Vercel (padrões atuais: gemini-3.5-flash-lite e gemini-3.8-flash-lite-tts) e faça um novo deploy.");
+    if (res.status === 400) throw new Error("A IA recusou o pedido (formato ou recurso não suportado neste modelo). Tente de novo; se repetir, confira os modelos configurados na Vercel.");
     if (res.status === 401 || res.status === 403) throw new Error("A chave de IA foi recusada pelo Google. Confira a GEMINI_API_KEY na Vercel.");
     throw new Error("A IA recusou a chamada agora. Tente de novo em instantes.");
   }
@@ -31,7 +32,16 @@ export async function gerarTexto(prompt: string, opts: { pesquisa?: boolean } = 
     generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
   };
   if (opts.pesquisa) body.tools = [{ google_search: {} }];
-  const data = await chamar(body, modelo());
+  let data;
+  try {
+    data = await chamar(body, modelo());
+  } catch (e) {
+    if (!opts.pesquisa) throw e;
+    // Sem pesquisa disponível nesta chave/plano: gera do conhecimento do
+    // modelo em vez de travar a campanha. Fontes voltam vazias.
+    delete body.tools;
+    data = await chamar(body, modelo());
+  }
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const texto = parts.map((p: { text?: string }) => p.text || "").join("");
   const fontes: { titulo: string; url: string }[] = [];

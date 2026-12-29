@@ -50,8 +50,8 @@ adicione (Production) e faça **Redeploy**:
 NEXT_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon public>
 GEMINI_API_KEY=<chave do AI Studio>
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_TTS_MODEL=gemini-2.5-flash-preview-tts
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
 MAX_CAMPANHAS_POR_DIA=2
 MAX_ETAPAS_GERACAO_POR_DIA=14
 MAX_MESTRE_POR_DIA=20
