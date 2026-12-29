@@ -86,7 +86,10 @@ fugir do limite: é caminho para banimento do provedor.
   Cada chamada faz uma etapa e salva — não estoura timeout e dá para
   continuar de onde parou.
 - **Jogo**: mapa de regiões, treino com mini vídeo narrado (voz natural via
-  TTS do Gemini, cena a cena), flashcards, quiz com alternativas plausíveis,
+  TTS do Gemini, lição inteira numa chamada só com cache — a cota gratuita
+  de voz é apertada), trilha chiptune e efeitos por interação (WebAudio,
+  botão 🔊 para desligar), personagens pixel/chibi animados e monstros
+  únicos por missão, painel de cota do dia (uso vs limite por usuário), flashcards, quiz com alternativas plausíveis,
   Mestre IA, batalha de boss com 5 perguntas e dano dos dois lados,
   histórico de tentativas com resposta e correção, XP.
 - **Segurança**: Row Level Security — cada usuário só vê as próprias
@@ -99,3 +102,9 @@ npm install
 cp .env.example .env.local   # preencha as chaves
 npm run dev
 ```
+
+> Atualização de schema: se o banco já existia antes do painel de cota,
+> rode de novo o `supabase/schema.sql` inteiro no SQL Editor (ele é
+> idempotente) para criar a função `ler_cota`, que libera a leitura do
+> teto global. Sem ela, o painel mostra a cota do usuário e avisa que não
+> conseguiu ler o global.

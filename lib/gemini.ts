@@ -16,9 +16,11 @@ async function chamar(body: unknown, model: string) {
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = data?.error?.message || `HTTP ${res.status}`;
-    if (res.status === 429) throw new Error("A cota gratuita de IA de hoje acabou. Tente de novo amanhã.");
-    throw new Error(`A IA recusou a chamada (${msg}). Tente de novo em instantes.`);
+    const msg = String(data?.error?.message || "");
+    if (res.status === 429) throw new Error("A cota gratuita de IA acabou por agora (o plano gratuito limita chamadas por minuto e por dia). Espere um minuto e tente de novo; se continuar, só amanhã.");
+    if (res.status === 400 && /model|not found|not supported/i.test(msg)) throw new Error("O modelo de IA configurado não está disponível para esta chave. Confira GEMINI_MODEL/GEMINI_TTS_MODEL na Vercel.");
+    if (res.status === 401 || res.status === 403) throw new Error("A chave de IA foi recusada pelo Google. Confira a GEMINI_API_KEY na Vercel.");
+    throw new Error("A IA recusou a chamada agora. Tente de novo em instantes.");
   }
   return data;
 }
@@ -62,11 +64,15 @@ export async function narrar(texto: string): Promise<string> {
     modeloVoz()
   );
   const part = (data?.candidates?.[0]?.content?.parts || []).find(
-    (p: { inlineData?: { data?: string } }) => p.inlineData?.data
+    (p: { inlineData?: { data?: string; mimeType?: string } }) => p.inlineData?.data
   );
   if (!part) throw new Error("A narração não foi gerada agora. Tente de novo em instantes.");
   const pcm = Buffer.from(part.inlineData.data, "base64");
-  return pcmParaWav(pcm, 24000).toString("base64");
+  if (pcm.length < 1000) throw new Error("A narração voltou vazia. Tente de novo em instantes.");
+  // O Gemini devolve PCM cru (audio/L16;rate=24000). Lê a taxa do mimeType
+  // em vez de chutar, senão a voz sai acelerada/lenta ou muda.
+  const taxa = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || "")?.[1] || 24000);
+  return pcmParaWav(pcm, taxa).toString("base64");
 }
 
 function pcmParaWav(pcm: Buffer, sampleRate: number) {

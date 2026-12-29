@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { configurado, limites, temas } from "@/lib/config";
 import Configuracao from "@/components/Configuracao";
+import { Heroi, Monstro, Mestre } from "@/components/Personagens";
 
 export default function Home() {
   if (!configurado) return <Configuracao />;
@@ -12,7 +13,12 @@ export default function Home() {
       </header>
       <main className="wrap">
         <div className="cartao" style={{ textAlign: "center" }}>
-          <div className="monstro">🧙‍♂️🐉</div>
+          <div className="palco">
+            <Heroi tamanho={130} />
+            <span className="vs">VS</span>
+            <Monstro semente="chefao-da-home" tamanho={150} chefe />
+            <Mestre tamanho={110} />
+          </div>
           <h1>Você traz o material. O jogo nasce.</h1>
           <p className="suave">
             Envie uma apostila, um link ou um texto — ou só diga o assunto que a IA pesquisa.
@@ -25,7 +31,8 @@ export default function Home() {
         <div className="grade">
           {temas.map((t) => (
             <div key={t.id} className="cartao">
-              <strong>{t.nome}</strong>
+              <Monstro semente={t.id} tamanho={84} />
+              <div><strong>{t.nome}</strong></div>
               <p className="suave">{t.desc}</p>
             </div>
           ))}

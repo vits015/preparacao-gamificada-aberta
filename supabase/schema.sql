@@ -117,3 +117,29 @@ end;
 $$;
 
 grant execute on function public.registrar_uso(text, int, int) to authenticated;
+
+-- Leitura da cota do usuário logado (uso de hoje por tipo + teto global).
+-- security definer porque uso_global não tem policy de leitura direta.
+create or replace function public.ler_cota()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_uso jsonb;
+  v_global int;
+begin
+  if v_user is null then
+    return jsonb_build_object('uso', '{}'::jsonb, 'global', null);
+  end if;
+  select coalesce(jsonb_object_agg(tipo, total), '{}'::jsonb) into v_uso
+    from public.uso_diario
+    where user_id = v_user and dia = current_date;
+  select total into v_global from public.uso_global where dia = current_date;
+  return jsonb_build_object('uso', v_uso, 'global', coalesce(v_global, 0));
+end;
+$$;
+
+grant execute on function public.ler_cota() to authenticated;

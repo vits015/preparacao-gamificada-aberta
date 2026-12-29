@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { configurado } from "@/lib/config";
 import Configuracao from "@/components/Configuracao";
+import { Heroi, Monstro, Mestre, EstadoPersonagem } from "@/components/Personagens";
+import PainelCota from "@/components/PainelCota";
+import { avisarConsumoCota } from "@/components/BotaoSom";
+import { abaixarMusica, destravarSom, efeito, tocarMusica } from "@/lib/som";
 
 export default function CampanhaPage() {
   const { id } = useParams<{ id: string }>();
@@ -24,6 +28,7 @@ export default function CampanhaPage() {
   }, [id]);
 
   useEffect(() => { if (configurado) carregar(); }, [carregar]);
+  useEffect(() => { tocarMusica(missaoSel ? "treino" : aba === "treino" ? "treino" : "mapa"); }, [aba, missaoSel]);
   if (!configurado) return <Configuracao />;
   if (erro) return <main className="wrap"><div className="cartao"><p className="erro">{erro}</p><Link href="/app">← Voltar</Link></div></main>;
   if (!camp) return <main className="wrap"><p>Carregando campanha…</p></main>;
@@ -44,6 +49,7 @@ export default function CampanhaPage() {
           ))}
         </div>
 
+        <PainelCota />
         {missaoSel ? (
           <Missao campanhaId={id} missao={missaoSel} voltar={() => { setMissaoSel(null); carregar(); }} />
         ) : aba === "registro" ? (
@@ -72,7 +78,7 @@ export default function CampanhaPage() {
               <div className="grade">
                 {(r.missoes || []).map((m: any, mi: number) => (
                   <div key={mi} className="tema" onClick={() => setMissaoSel({ ...m, regiao: r.nome })}>
-                    <div className="monstro" style={{ fontSize: 44 }}>{m.monstro?.emoji || "👾"}</div>
+                    <Monstro semente={`${m.monstro?.nome || ""}|${m.habilidade}|${camp.assunto}`} tamanho={104} />
                     <strong>{m.habilidade}</strong>
                     <p className="suave" style={{ margin: "4px 0" }}>{m.monstro?.nome}</p>
                     <span className="botao" style={{ padding: "8px 14px", fontSize: 14 }}>{aba === "treino" ? "Treinar" : "Enfrentar"}</span>
@@ -107,41 +113,79 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
     }).catch(() => {});
   }
 
-  async function tocarCena(i: number) {
-    setErro(""); setTocando(true); setCena(i);
+  const [audioPronto, setAudioPronto] = useState<string>("");
+  const [progressoAudio, setProgressoAudio] = useState(0);
+  const [gerandoAudio, setGerandoAudio] = useState(false);
+
+  // Narração da lição INTEIRA numa chamada só: a cota gratuita de voz do
+  // Gemini é apertada (poucas chamadas/dia), então cena a cena estourava a
+  // cota e o site ficava mudo. O áudio fica em cache nesta tela: replay
+  // não gasta cota de novo.
+  async function assistir() {
+    setErro("");
+    destravarSom();
+    abaixarMusica(true);
     try {
-      const r = await fetch("/api/narrar", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: cenas[i]?.narracao || "" }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.erro || "A narração falhou.");
-      const audio = new Audio(`data:${d.mime};base64,${d.audioBase64}`);
+      let url = audioPronto;
+      if (!url) {
+        setGerandoAudio(true);
+        const texto = cenas.map((c: any) => c.narracao).join(" ");
+        const r = await fetch("/api/narrar", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texto }),
+        });
+        const d = await r.json().catch(() => ({}));
+        avisarConsumoCota();
+        if (!r.ok) throw new Error(d.erro || "A narração falhou agora. Tente de novo em instantes.");
+        const bytes = Uint8Array.from(atob(d.audioBase64), (ch) => ch.charCodeAt(0));
+        url = URL.createObjectURL(new Blob([bytes], { type: d.mime || "audio/wav" }));
+        setAudioPronto(url);
+      }
+      const audio = new Audio(url);
       audioRef.current = audio;
-      audio.onended = () => {
-        if (i + 1 < cenas.length) tocarCena(i + 1);
-        else setTocando(false);
+      const pesos = cenas.map((c: any) => Math.max(10, (c.narracao || "").length));
+      const totalPeso = pesos.reduce((a: number, b: number) => a + b, 0) || 1;
+      audio.ontimeupdate = () => {
+        if (!audio.duration) return;
+        const fracao = audio.currentTime / audio.duration;
+        setProgressoAudio(fracao);
+        let acumulado = 0;
+        for (let i = 0; i < pesos.length; i++) {
+          acumulado += pesos[i] / totalPeso;
+          if (fracao <= acumulado) { setCena(i); break; }
+        }
       };
+      audio.onended = () => { setTocando(false); setProgressoAudio(1); abaixarMusica(false); efeito("xp"); };
+      audio.onerror = () => { setTocando(false); abaixarMusica(false); setErro("O áudio gerado não tocou neste navegador. Toque em assistir de novo."); };
+      setCena(0); setProgressoAudio(0); setTocando(true);
       await audio.play();
     } catch (e: any) {
-      setErro(e.message); setTocando(false);
+      setTocando(false);
+      abaixarMusica(false);
+      const msg = String(e?.message || "");
+      setErro(/notallowed|play\(\)|interact/i.test(msg)
+        ? "O navegador bloqueou o som automático. Toque em “Assistir com narração” de novo para liberar."
+        : msg || "A narração falhou agora. Tente de novo em instantes.");
+    } finally {
+      setGerandoAudio(false);
     }
   }
 
   function parar() {
     audioRef.current?.pause();
     setTocando(false);
+    abaixarMusica(false);
   }
 
   async function perguntarMestre() {
     if (!mestreMsg.trim()) return;
-    setErro(""); setMestreResp("O Mestre está pensando…");
+    setErro(""); efeito("mestre"); setMestreResp("O Mestre está pensando…");
     const r = await fetch("/api/mestre", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ campanhaId, licao: missao.habilidade, mensagem: mestreMsg }),
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { setMestreResp(""); setErro(d.erro || "O Mestre não respondeu."); return; }
+    avisarConsumoCota(); if (!r.ok) { setMestreResp(""); setErro(d.erro || "O Mestre não respondeu."); return; } efeito("acerto");
     setMestreResp(d.resposta);
   }
 
@@ -149,6 +193,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
     if (!batalha) return;
     const q = missao.boss.perguntas[batalha.pergunta];
     const acertou = idx === q.correta;
+    efeito(acertou ? "espada" : "dano");
     const vidaBoss = Math.max(0, batalha.vidaBoss - (acertou ? 20 : 0));
     const vidaHeroi = Math.max(0, batalha.vidaHeroi - (acertou ? 0 : 20));
     registrar("boss", q.pergunta, q.alternativas[idx], acertou,
@@ -162,12 +207,25 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
   }
 
   const fimBatalha = batalha && (batalha.pergunta >= 5 || batalha.vidaBoss <= 0 || batalha.vidaHeroi <= 0);
+  const fimAnterior = useRef(false);
+  useEffect(() => {
+    if (fimBatalha && !fimAnterior.current && batalha) {
+      efeito(batalha.vidaBoss <= batalha.vidaHeroi ? "vitoria" : "derrota");
+      tocarMusica("treino");
+    }
+    fimAnterior.current = Boolean(fimBatalha);
+  }, [fimBatalha, batalha]);
 
   return (
     <div>
       <button className="botao secundario" onClick={() => { parar(); voltar(); }}>← Voltar ao mapa</button>
       <div className="cartao" style={{ textAlign: "center" }}>
-        <div className="monstro">{missao.monstro?.emoji || "👾"}</div>
+        <div className="palco">
+          <Heroi tamanho={120} estado={batalha?.dano === "boss" ? "atacando" : batalha?.dano === "heroi" ? "dano" : "idle"} />
+          <span className="vs">VS</span>
+          <Monstro semente={`${missao.monstro?.nome || ""}|${missao.habilidade}`} tamanho={140}
+            estado={batalha?.dano === "boss" ? "dano" : batalha?.dano === "heroi" ? "atacando" : "idle"} />
+        </div>
         <h2>{missao.habilidade}</h2>
         <p className="suave">{missao.monstro?.nome} — {missao.monstro?.descricao}</p>
       </div>
@@ -177,14 +235,15 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
         {cenas[cena] && (
           <>
             <strong>Cena {cena + 1} de {cenas.length}: {cenas[cena].titulo}</strong>
-            <p style={{ fontSize: 18 }}>{cenas[cena].narracao}</p>
+            <p className="legenda-cena">{cenas[cena].narracao}</p>
           </>
         )}
         {erro && <p className="erro">{erro}</p>}
+        <div className="progresso-video"><div style={{ width: `${Math.round(progressoAudio * 100)}%` }} /></div>
         {!tocando
-          ? <button className="botao" onClick={() => tocarCena(0)}>▶ Assistir com narração natural</button>
+          ? <button className="botao" disabled={gerandoAudio} onClick={assistir}>{gerandoAudio ? "Gerando a voz natural…" : audioPronto ? "▶ Assistir de novo (sem gastar cota)" : "▶ Assistir com narração natural"}</button>
           : <button className="botao secundario" onClick={parar}>⏸ Pausar</button>}
-        <p className="suave">A narração é gerada na hora, cena a cena, e conta no seu limite diário.</p>
+        <p className="suave">A lição inteira é narrada numa chamada só de voz natural e conta 1 no seu limite diário de narrações. Repetir não gasta cota.</p>
       </div>
 
       <div className="cartao">
@@ -197,7 +256,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
         <p><strong>Frase pronta:</strong> “{missao.licao?.frase}”</p>
         <div className="grade">
           {(missao.licao?.flashcards || []).map((f: any, i: number) => (
-            <div key={i} className="tema" onClick={() => setFlash({ ...flash, [i]: !flash[i] })}>
+            <div key={i} className="tema" onClick={() => { efeito("virar"); setFlash({ ...flash, [i]: !flash[i] }); }}>
               <strong>{flash[i] ? f.verso : f.frente}</strong>
               <p className="suave" style={{ margin: "4px 0 0" }}>toque para virar</p>
             </div>
@@ -213,6 +272,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
             {q.alternativas.map((alt: string, ai: number) => (
               <button key={ai} className="alternativa" disabled={quizResp[qi] !== undefined}
                 onClick={() => {
+                  efeito(ai === q.correta ? "acerto" : "erro");
                   setQuizResp({ ...quizResp, [qi]: ai });
                   registrar("quiz", q.pergunta, alt, ai === q.correta,
                     `${ai === q.correta ? "Acertou!" : `Errou. Certa: ${q.alternativas[q.correta]}.`} ${q.explicacao}`, ai === q.correta ? 10 : 0);
@@ -226,7 +286,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
       </div>
 
       <div className="cartao">
-        <h3>🧙 O Mestre</h3>
+        <div className="palco"><Mestre tamanho={104} estado={mestreResp ? "vitoria" : "idle"} /></div><h3>O Mestre</h3>
         <p className="suave">Explique com suas palavras o que entendeu, ou tire uma dúvida.</p>
         <textarea rows={3} value={mestreMsg} onChange={(e) => setMestreMsg(e.target.value)} placeholder="Mestre, eu entendi que…" />
         <button className="botao" onClick={perguntarMestre}>Enviar ao Mestre</button>
@@ -235,9 +295,18 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
 
       <div className="cartao">
         <h3>🐉 Batalha: {missao.boss?.nome}</h3>
-        {!batalha && <button className="botao" onClick={() => setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" })}>⚔️ Enfrentar o chefão (5 perguntas)</button>}
+        {!batalha && <button className="botao" onClick={() => { tocarMusica("batalha"); efeito("monstro", missao.boss?.nome || "chefao"); setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" }); }}>⚔️ Enfrentar o chefão (5 perguntas)</button>}
         {batalha && (
           <>
+            <div className="palco">
+              <Heroi tamanho={128} estado={(fimBatalha ? (batalha.vidaHeroi > batalha.vidaBoss ? "vitoria" : "derrota") : batalha.dano === "boss" ? "atacando" : batalha.dano === "heroi" ? "dano" : "idle") as EstadoPersonagem} />
+              <span className="vs">VS</span>
+              <Monstro semente={`${missao.boss?.nome || "chefao"}|${missao.habilidade}`} tamanho={152} chefe
+                estado={(fimBatalha ? (batalha.vidaBoss <= batalha.vidaHeroi ? "derrota" : "vitoria") : batalha.dano === "boss" ? "dano" : batalha.dano === "heroi" ? "atacando" : "idle") as EstadoPersonagem} />
+              {batalha.dano && !fimBatalha && (
+                <span key={batalha.pergunta} className="dano-flutuante" style={batalha.dano === "boss" ? { right: "18%" } : { left: "18%" }}>-20</span>
+              )}
+            </div>
             <p>Chefão — {batalha.vidaBoss} HP</p>
             <div className={`barra vida-boss ${batalha.dano === "boss" ? "dano" : ""}`}><div style={{ width: `${batalha.vidaBoss}%` }} /></div>
             <p>Você — {batalha.vidaHeroi} HP</p>
@@ -246,7 +315,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
             {fimBatalha ? (
               <>
                 <h3>{batalha.vidaBoss <= 0 || batalha.vidaBoss < batalha.vidaHeroi ? "🏆 Vitória! Chefão derrotado." : "💀 Você caiu. Treine e tente de novo."}</h3>
-                <button className="botao" onClick={() => setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" })}>Revanche</button>
+                <button className="botao" onClick={() => { tocarMusica("batalha"); setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" }); }}>Revanche</button>
               </>
             ) : (
               <>

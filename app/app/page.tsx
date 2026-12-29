@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { configurado, temas } from "@/lib/config";
 import Configuracao from "@/components/Configuracao";
 import { supabaseBrowser } from "@/lib/supabase-client";
+import { Heroi, Monstro } from "@/components/Personagens";
+import PainelCota from "@/components/PainelCota";
+import { avisarConsumoCota } from "@/components/BotaoSom";
+import { efeito, tocarMusica } from "@/lib/som";
 
 type Campanha = { id: string; titulo: string; assunto: string; status: string; xp: number; estado_geracao: any };
 
@@ -26,7 +30,7 @@ export default function AppPage() {
     if (r.ok) setCampanhas(d.campanhas || []);
   }, []);
 
-  useEffect(() => { if (configurado) carregar(); }, [carregar]);
+  useEffect(() => { if (configurado) { carregar(); tocarMusica("portal"); } }, [carregar]);
   if (!configurado) return <Configuracao />;
 
   async function sair() {
@@ -39,7 +43,7 @@ export default function AppPage() {
       const r = await fetch(`/api/campanhas/${id}/gerar`, { method: "POST" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.erro || "A geração falhou nesta etapa.");
-      setProgresso(`${d.rotulo} (etapa ${d.etapa} de ${d.totalEtapas})`);
+      setProgresso(`${d.rotulo} (etapa ${d.etapa} de ${d.totalEtapas})`); avisarConsumoCota();
       if (d.pronta) return;
     }
     throw new Error("A geração demorou mais que o esperado. Abra a campanha e toque em continuar.");
@@ -60,7 +64,7 @@ export default function AppPage() {
       }
       const r = await fetch("/api/campanhas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.erro || "Não consegui criar a campanha.");
+      avisarConsumoCota(); if (!r.ok) throw new Error(d.erro || "Não consegui criar a campanha."); efeito("gerando");
       setProgresso(`Material pronto (${d.caracteres} caracteres). Gerando o mapa…`);
       await gerarEtapas(d.id);
       router.push(`/app/campanha/${d.id}`);
@@ -91,6 +95,8 @@ export default function AppPage() {
         <button className="botao secundario" onClick={sair}>Sair</button>
       </header>
       <main className="wrap">
+        <div className="palco"><Heroi tamanho={104} /><span className="vs">VS</span><Monstro semente="portal-nova-campanha" tamanho={116} /></div>
+        <PainelCota />
         <form className="cartao" onSubmit={criar}>
           <h2>Nova preparação</h2>
           <div className="abas">
@@ -107,7 +113,8 @@ export default function AppPage() {
           <div className="grade" style={{ margin: "10px 0" }}>
             {temas.map((t) => (
               <div key={t.id} className={`tema ${!temaPrompt && temaTemplate === t.id ? "ativo" : ""}`} onClick={() => { setTemaTemplate(t.id); setTemaPrompt(""); }}>
-                <strong>{t.nome}</strong><p className="suave" style={{ margin: "4px 0 0" }}>{t.desc}</p>
+                <Monstro semente={t.id} tamanho={72} />
+                <div><strong>{t.nome}</strong></div><p className="suave" style={{ margin: "4px 0 0" }}>{t.desc}</p>
               </div>
             ))}
           </div>
@@ -127,7 +134,8 @@ export default function AppPage() {
         <div className="grade">
           {campanhas.map((c) => (
             <div key={c.id} className="cartao">
-              <strong>{c.titulo}</strong>
+              <Monstro semente={c.titulo + c.assunto} tamanho={84} chefe={c.status === "pronta"} />
+              <div><strong>{c.titulo}</strong></div>
               <p className="suave">{c.assunto} · {c.xp} XP · {c.status === "pronta" ? "pronta" : `gerando (etapa ${c.estado_geracao?.etapa ?? 0} de 5)`}</p>
               {c.status === "pronta"
                 ? <Link className="botao" href={`/app/campanha/${c.id}`}>▶ Jogar</Link>
