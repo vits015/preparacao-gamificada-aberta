@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { usuarioAtual } from "@/lib/supabase-server";
-import { gerarTexto, geminiConfigurado } from "@/lib/gemini";
+import { gerarTexto, geminiConfigurado, mensagemSegura } from "@/lib/gemini";
 import { registrarUso } from "@/lib/limites";
 
 export const maxDuration = 60;
@@ -102,6 +102,6 @@ export async function POST(req: NextRequest) {
     if (error) return erro("Não consegui salvar a campanha. O SQL do README já foi rodado no Supabase?", 500);
     return NextResponse.json({ id: data.id, caracteres: material.length, fontes: fontes.length });
   } catch (e) {
-    return erro(e instanceof Error ? e.message : "Algo falhou ao criar a campanha.", 500);
+    return erro(mensagemSegura(e, "Algo falhou ao criar a campanha. Tente de novo em instantes."), 500);
   }
 }

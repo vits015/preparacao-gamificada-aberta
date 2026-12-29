@@ -58,10 +58,10 @@ label { font-weight: 700; font-size: 14px; }
 
 /* ---- Personagens animados estilo gif ---- */
 .personagem { image-rendering: pixelated; overflow: visible; flex: none; }
-.personagem .corpo { transform-origin: 12px 22px; animation: respira 1.6s ease-in-out infinite; }
-.personagem .olhos { animation: pisca 3.4s steps(1) infinite; transform-origin: 12px 10px; }
-.personagem .braco-dir { transform-origin: 17px 13px; animation: balanca 1.6s ease-in-out infinite; }
-.personagem .braco-esq { transform-origin: 7px 13px; animation: balanca-rev 1.6s ease-in-out infinite; }
+.personagem .corpo { transform-origin: 24px 44px; animation: respira 1.6s ease-in-out infinite; }
+.personagem .olhos { animation: pisca 3.4s steps(1) infinite; transform-origin: 24px 24px; }
+.personagem .braco-dir { transform-origin: 34px 28px; animation: balanca 1.6s ease-in-out infinite; }
+.personagem .braco-esq { transform-origin: 14px 28px; animation: balanca-rev 1.6s ease-in-out infinite; }
 .personagem .asa-esq { transform-origin: 6px 10px; animation: asa 0.55s ease-in-out infinite alternate; }
 .personagem .asa-dir { transform-origin: 18px 10px; animation: asa-rev 0.55s ease-in-out infinite alternate; }
 .personagem.estado-atacando .corpo { animation: ataca 0.55s ease; }
@@ -70,19 +70,19 @@ label { font-weight: 700; font-size: 14px; }
 .personagem.estado-vitoria .corpo { animation: comemora 0.7s ease-in-out infinite; }
 .personagem.estado-derrota .corpo { animation: cai 0.9s ease forwards; filter: grayscale(0.9); }
 .personagem.chefe { filter: drop-shadow(0 0 10px rgba(245,179,1,.55)); }
-@keyframes respira { 0%,100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-0.7px) scaleY(1.02); } }
+@keyframes respira { 0%,100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-1.4px) scaleY(1.02); } }
 @keyframes pisca { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 @keyframes balanca { 0%,100% { transform: rotate(4deg); } 50% { transform: rotate(-6deg); } }
 @keyframes balanca-rev { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
-@keyframes asa { from { transform: rotate(10deg); } to { transform: rotate(-16deg); } }
+@keyframes asa { from { transform: scaleY(1); } to { transform: scaleY(0.94) translateY(1px); } }
 @keyframes asa-rev { from { transform: rotate(-10deg); } to { transform: rotate(16deg); } }
-@keyframes ataca { 0% { transform: translateX(0); } 35% { transform: translateX(3.5px) rotate(4deg); } 100% { transform: translateX(0); } }
-.heroi.estado-atacando .corpo { animation-name: ataca-heroi; }
-@keyframes ataca-heroi { 0% { transform: translateX(0); } 35% { transform: translateX(4.5px) rotate(-5deg); } 100% { transform: translateX(0); } }
+@keyframes ataca { 0% { transform: translateX(0); } 35% { transform: translateX(-7px) rotate(-5deg); } 100% { transform: translateX(0); } }
+.personagem.heroi.estado-atacando .corpo { animation-name: ataca-heroi; }
+@keyframes ataca-heroi { 0% { transform: translateX(0); } 35% { transform: translateX(9px) rotate(-6deg); } 100% { transform: translateX(0); } }
 @keyframes golpe { 0% { transform: rotate(0); } 40% { transform: rotate(-70deg); } 100% { transform: rotate(0); } }
-@keyframes toma-dano { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-2.5px) rotate(-4deg); } 45% { transform: translateX(2px); } 70% { transform: translateX(-1.5px); } }
-@keyframes comemora { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-3px) rotate(-3deg); } 70% { transform: translateY(-1px) rotate(3deg); } }
-@keyframes cai { to { transform: translateY(3px) rotate(78deg); opacity: .55; } }
+@keyframes toma-dano { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px) rotate(-5deg); } 45% { transform: translateX(4px); } 70% { transform: translateX(-3px); } }
+@keyframes comemora { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-6px) rotate(-4deg); } 70% { transform: translateY(-2px) rotate(4deg); } }
+@keyframes cai { to { transform: translateY(6px) rotate(78deg); opacity: .55; } }
 
 /* Palco herói x monstro / arena da batalha */
 .palco { display: flex; align-items: flex-end; justify-content: center; gap: 8px; position: relative; padding: 10px 0 2px; }
@@ -98,9 +98,11 @@ label { font-weight: 700; font-size: 14px; }
 .cota-item { background: #0d1730; border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
 .cota-cabeca { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
 .cota-barra > div { background: var(--destaque); }
-.botao-som { position: fixed; right: 14px; bottom: 14px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.botoes-som { position: fixed; right: 14px; bottom: 14px; z-index: 50; display: flex; gap: 8px; }
+.botao-som { box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.botao-som.desligado { opacity: .55; filter: grayscale(.8); text-decoration: line-through; }
 .tema:hover .personagem .corpo { animation-duration: .7s; }
 @media (prefers-reduced-motion: reduce) {
   .personagem .corpo, .personagem .olhos, .personagem .braco-dir, .personagem .braco-esq,
-  .personagem .asa-esq, .personagem .asa-dir, .palco .vs { animation: none; }
+  .personagem .tras, .palco .vs { animation: none; }
 }

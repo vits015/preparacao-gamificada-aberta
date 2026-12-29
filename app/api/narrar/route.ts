@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { usuarioAtual } from "@/lib/supabase-server";
-import { narrar } from "@/lib/gemini";
+import { narrar, mensagemSegura } from "@/lib/gemini";
 import { registrarUso } from "@/lib/limites";
 
 export const maxDuration = 60;
@@ -17,6 +17,6 @@ export async function POST(req: NextRequest) {
     const audioBase64 = await narrar(texto);
     return NextResponse.json({ audioBase64, mime: "audio/wav" });
   } catch (e) {
-    return NextResponse.json({ erro: e instanceof Error ? e.message : "A narração falhou agora." }, { status: 500 });
+    return NextResponse.json({ erro: mensagemSegura(e, "A narração falhou agora. Tente de novo em instantes.") }, { status: 500 });
   }
 }

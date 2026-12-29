@@ -1,19 +1,25 @@
 "use client";
-// Botão global de som + destrave do áudio na primeira interação +
-// clique sonoro em botões/links. A trilha de cada tela é pedida pelas
-// páginas via tocarMusica(); aqui só ligamos/desligamos e destravamos.
+// Dois botões globais e independentes, visíveis em todas as telas:
+// 🎵 Música (trilha) e 🔊 Efeitos. Desligar um não mata o outro; a
+// preferência fica salva no navegador. A narração das lições tem o
+// próprio play/pause e não é afetada por estes botões.
 import { useEffect, useState } from "react";
-import { definirSom, destravarSom, efeito, somLigado, tocarMusica } from "@/lib/som";
+import {
+  definirEfeitos, definirMusica, destravarSom, efeito,
+  efeitosLigados, musicaLigada, tocarMusica,
+} from "@/lib/som";
 
 export function avisarConsumoCota() {
   window.dispatchEvent(new Event("cota-atualizar"));
 }
 
 export default function BotaoSom() {
-  const [ligado, setLigado] = useState(true);
+  const [musica, setMusica] = useState(true);
+  const [efeitos, setEfeitos] = useState(true);
 
   useEffect(() => {
-    setLigado(somLigado());
+    setMusica(musicaLigada());
+    setEfeitos(efeitosLigados());
     const destravar = () => destravarSom();
     const clique = (e: MouseEvent) => {
       destravarSom();
@@ -28,26 +34,48 @@ export default function BotaoSom() {
     };
   }, []);
 
-  function alternar() {
-    const novo = !ligado;
-    setLigado(novo);
-    definirSom(novo);
+  function alternarMusica() {
+    const novo = !musica;
+    setMusica(novo);
+    definirMusica(novo);
     if (novo) {
       destravarSom();
       tocarMusica("portal");
+    }
+  }
+
+  function alternarEfeitos() {
+    const novo = !efeitos;
+    setEfeitos(novo);
+    definirEfeitos(novo);
+    if (novo) {
+      destravarSom();
       efeito("abrir");
     }
   }
 
   return (
-    <button
-      className="botao secundario botao-som"
-      data-sem-som="1"
-      onClick={alternar}
-      aria-label={ligado ? "Desligar som" : "Ligar som"}
-      title={ligado ? "Som ligado — toque para desligar" : "Som desligado — toque para ligar"}
-    >
-      {ligado ? "🔊 Som" : "🔇 Som"}
-    </button>
+    <div className="botoes-som">
+      <button
+        className={`botao secundario botao-som ${musica ? "" : "desligado"}`}
+        data-sem-som="1"
+        onClick={alternarMusica}
+        aria-pressed={musica}
+        aria-label={musica ? "Desligar a música" : "Ligar a música"}
+        title={musica ? "Música ligada — toque para desligar (efeitos continuam)" : "Música desligada — toque para ligar"}
+      >
+        {musica ? "🎵 Música" : "🔇 Música"}
+      </button>
+      <button
+        className={`botao secundario botao-som ${efeitos ? "" : "desligado"}`}
+        data-sem-som="1"
+        onClick={alternarEfeitos}
+        aria-pressed={efeitos}
+        aria-label={efeitos ? "Desligar os efeitos sonoros" : "Ligar os efeitos sonoros"}
+        title={efeitos ? "Efeitos ligados — toque para desligar (música continua)" : "Efeitos desligados — toque para ligar"}
+      >
+        {efeitos ? "🔊 Efeitos" : "🔇 Efeitos"}
+      </button>
+    </div>
   );
 }

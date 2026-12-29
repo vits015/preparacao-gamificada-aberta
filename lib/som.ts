@@ -12,17 +12,38 @@ let varianteAtual: Variante | null = null;
 let passo = 0;
 let abaixada = false;
 
-const CHAVE = "preparacao-som-ligado";
+// Preferências SEPARADAS: música e efeitos ligam/desligam independentes,
+// salvas no navegador. A chave antiga (som geral) vale como ponto de partida.
+const CHAVE_ANTIGA = "preparacao-som-ligado";
+const CHAVE_MUSICA = "preparacao-musica-ligada";
+const CHAVE_EFEITOS = "preparacao-efeitos-ligados";
 
-export function somLigado(): boolean {
+function preferencia(chave: string): boolean {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(CHAVE) !== "nao";
+  const v = window.localStorage.getItem(chave);
+  if (v !== null) return v !== "nao";
+  return window.localStorage.getItem(CHAVE_ANTIGA) !== "nao";
+}
+
+export function musicaLigada(): boolean { return preferencia(CHAVE_MUSICA); }
+export function efeitosLigados(): boolean { return preferencia(CHAVE_EFEITOS); }
+// Compatibilidade: "som" geral = qualquer um dos dois ligado
+export function somLigado(): boolean { return musicaLigada() || efeitosLigados(); }
+
+export function definirMusica(ligada: boolean) {
+  window.localStorage.setItem(CHAVE_MUSICA, ligada ? "sim" : "nao");
+  if (!ligada) pararMusica(true); // mantém a variante: religar retoma a trilha da tela
+  else if (varianteAtual) tocarMusica(varianteAtual, true);
+}
+
+export function definirEfeitos(ligados: boolean) {
+  window.localStorage.setItem(CHAVE_EFEITOS, ligados ? "sim" : "nao");
+  // Não mexe na música: os dois são independentes.
 }
 
 export function definirSom(ligado: boolean) {
-  window.localStorage.setItem(CHAVE, ligado ? "sim" : "nao");
-  if (!ligado) pararMusica();
-  else if (varianteAtual) tocarMusica(varianteAtual, true);
+  definirMusica(ligado);
+  definirEfeitos(ligado);
 }
 
 function garantirCtx(): AudioContext | null {
@@ -44,7 +65,7 @@ function garantirCtx(): AudioContext | null {
 
 // Chamar em qualquer clique/toque: destrava o áudio do navegador.
 export function destravarSom() {
-  if (somLigado()) garantirCtx();
+  if (musicaLigada() || efeitosLigados()) garantirCtx();
 }
 
 function nota(freq: number, dur: number, tipo: OscillatorType, vol: number, quando = 0, destino?: GainNode) {
@@ -112,7 +133,7 @@ const TRILHAS: Record<Variante, { bpm: number; melodia: number[]; baixo: number[
 
 export function tocarMusica(variante: Variante, forcar = false) {
   varianteAtual = variante;
-  if (!somLigado()) return;
+  if (!musicaLigada()) return;
   if (timerMusica !== null && !forcar && passo >= 0 && (tocarMusica as any)._v === variante) return;
   pararMusica(true);
   varianteAtual = variante;
@@ -123,7 +144,7 @@ export function tocarMusica(variante: Variante, forcar = false) {
   const durPasso = 60 / trilha.bpm / 2; // colcheias
   passo = 0;
   const tocarPasso = () => {
-    if (!somLigado() || !musicaGain) return;
+    if (!musicaLigada() || !musicaGain) return;
     const m = trilha.melodia[passo % trilha.melodia.length];
     const b = trilha.baixo[passo % trilha.baixo.length];
     if (m) nota(m, durPasso * 0.92, "square", 0.5, 0, musicaGain);
@@ -157,7 +178,7 @@ export type Efeito =
   | "espada" | "vitoria" | "derrota" | "xp" | "monstro" | "mestre" | "gerando";
 
 export function efeito(nome: Efeito, semente = "") {
-  if (!somLigado()) return;
+  if (!efeitosLigados()) return;
   garantirCtx();
   switch (nome) {
     case "clique": nota(660, 0.07, "square", 0.12); break;

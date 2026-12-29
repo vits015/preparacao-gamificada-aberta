@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { usuarioAtual } from "@/lib/supabase-server";
-import { gerarTexto } from "@/lib/gemini";
+import { gerarTexto, mensagemSegura } from "@/lib/gemini";
 import { registrarUso } from "@/lib/limites";
 
 export const maxDuration = 60;
@@ -30,6 +30,6 @@ export async function POST(req: NextRequest) {
     await sb.from("mensagens_mestre").insert({ user_id: user.id, campanha_id: campanhaId, licao, autor: "mestre", texto });
     return NextResponse.json({ resposta: texto });
   } catch (e) {
-    return NextResponse.json({ erro: e instanceof Error ? e.message : "O Mestre não respondeu agora." }, { status: 500 });
+    return NextResponse.json({ erro: mensagemSegura(e, "O Mestre não respondeu agora. Tente de novo em instantes.") }, { status: 500 });
   }
 }

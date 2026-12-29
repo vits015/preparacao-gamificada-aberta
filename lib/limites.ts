@@ -1,4 +1,5 @@
 import { limites } from "./config";
+import { ErroUsuario } from "./gemini";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const tetoPorTipo: Record<string, number> = {
@@ -24,13 +25,13 @@ export async function registrarUso(sb: SupabaseClient, tipo: string) {
     p_limite_global: limites.globalDia,
   });
   if (error) {
-    throw new Error("Não consegui conferir seu limite de uso. Se o banco ainda não foi configurado, rode o SQL do README.");
+    throw new ErroUsuario("Não consegui conferir seu limite de uso. Se o banco ainda não foi configurado, rode o SQL do README.");
   }
   if (!data?.ok) {
     if (data?.motivo === "global") {
-      throw new Error("O limite diário total do site foi atingido para proteger a cota gratuita de IA. Volte amanhã.");
+      throw new ErroUsuario("O limite diário total do site foi atingido para proteger a cota gratuita de IA. Volte amanhã.");
     }
-    throw new Error(
+    throw new ErroUsuario(
       `Você atingiu seu limite de hoje: ${tetoPorTipo[tipo]} ${nomeAmigavel[tipo] || tipo} por dia. Volte amanhã para continuar.`
     );
   }

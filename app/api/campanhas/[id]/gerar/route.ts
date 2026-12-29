@@ -1,13 +1,193 @@
 import { NextRequest, NextResponse } from "next/server";
 import { usuarioAtual } from "@/lib/supabase-server";
-import { gerarTexto, extrairJson } from "@/lib/gemini";
+import { gerarJson, ErroUsuario, mensagemSegura } from "@/lib/gemini";
 import { registrarUso } from "@/lib/limites";
 
 export const maxDuration = 60;
 
+// Schemas de saída estruturada do Gemini (responseSchema). Junto com o
+// parse defensivo e a repetição automática em gerarJson, acabam com o
+// JSON inválido/truncado que quebrava a geração do mapa.
+const str = { type: "STRING" };
+const arrStr = { type: "ARRAY", items: str };
+const pergunta = {
+  type: "OBJECT",
+  properties: { pergunta: str, alternativas: arrStr, correta: { type: "INTEGER" }, explicacao: str },
+  required: ["pergunta", "alternativas", "correta", "explicacao"],
+};
+const schemaMapa = {
+  type: "OBJECT",
+  properties: {
+    titulo: str,
+    tema: {
+      type: "OBJECT",
+      properties: {
+        nome: str,
+        corPrimaria: str,
+        corFundo: str,
+        vocabulario: {
+          type: "OBJECT",
+          properties: { missao: str, boss: str, xp: str },
+          required: ["missao", "boss", "xp"],
+        },
+      },
+      required: ["nome", "corPrimaria", "corFundo", "vocabulario"],
+    },
+    regioes: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { nome: str, descricao: str, habilidades: arrStr },
+        required: ["nome", "descricao", "habilidades"],
+      },
+    },
+  },
+  required: ["titulo", "tema", "regioes"],
+};
+const schemaRegiao = {
+  type: "OBJECT",
+  properties: {
+    missoes: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          habilidade: str,
+          monstro: {
+            type: "OBJECT",
+            properties: { nome: str, descricao: str, emoji: str },
+            required: ["nome", "descricao", "emoji"],
+          },
+          licao: {
+            type: "OBJECT",
+            properties: {
+              conceito: str,
+              passos: arrStr,
+              exemplo: str,
+              armadilhas: arrStr,
+              frase: str,
+              cenas: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: { titulo: str, narracao: str },
+                  required: ["titulo", "narracao"],
+                },
+              },
+              flashcards: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: { frente: str, verso: str },
+                  required: ["frente", "verso"],
+                },
+              },
+            },
+            required: ["conceito", "passos", "exemplo", "armadilhas", "frase", "cenas", "flashcards"],
+          },
+          quiz: { type: "ARRAY", items: pergunta },
+          boss: {
+            type: "OBJECT",
+            properties: { nome: str, perguntas: { type: "ARRAY", items: pergunta } },
+            required: ["nome", "perguntas"],
+          },
+        },
+        required: ["habilidade", "monstro", "licao", "quiz", "boss"],
+      },
+    },
+  },
+  required: ["missoes"],
+};
+
+const texto = (v: unknown, padrao: string) => (typeof v === "string" && v.trim() ? v : padrao);
+const listaTexto = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : [];
+
+function normalizarPergunta(q: any) {
+  const alternativas = listaTexto(q?.alternativas).slice(0, 4);
+  while (alternativas.length < 4) alternativas.push("Nenhuma das anteriores");
+  const correta = Math.min(Math.max(Number(q?.correta) || 0, 0), 3);
+  return {
+    pergunta: texto(q?.pergunta, "Pergunta de revisão"),
+    alternativas,
+    correta,
+    explicacao: texto(q?.explicacao, "Revise a lição e tente de novo."),
+  };
+}
+
+// Valida o essencial e completa o resto com defaults seguros. Se faltar o
+// essencial (regiões/missões), lança em português e gerarJson repete a
+// chamada uma vez antes de desistir.
+function normalizarMapa(bruto: any, assunto: string) {
+  const regioesBrutas = Array.isArray(bruto?.regioes) ? bruto.regioes : [];
+  if (regioesBrutas.length < 4) throw new ErroUsuario("Mapa gerado incompleto. Toque em continuar para tentar de novo.");
+  const regioes = regioesBrutas.slice(0, 4).map((r: any, i: number) => {
+    const habilidades = listaTexto(r?.habilidades).slice(0, 3);
+    while (habilidades.length < 3) habilidades.push(`Fundamentos de ${assunto} ${habilidades.length + 1}`);
+    return {
+      nome: texto(r?.nome, `Região ${i + 1}`),
+      descricao: texto(r?.descricao, ""),
+      habilidades,
+    };
+  });
+  const tema = bruto?.tema || {};
+  const voc = tema.vocabulario || {};
+  return {
+    titulo: texto(bruto?.titulo, assunto),
+    tema: {
+      nome: texto(tema.nome, "RPG"),
+      corPrimaria: texto(tema.corPrimaria, "#7c3aed"),
+      corFundo: texto(tema.corFundo, "#0f172a"),
+      vocabulario: {
+        missao: texto(voc.missao, "missão"),
+        boss: texto(voc.boss, "chefão"),
+        xp: texto(voc.xp, "XP"),
+      },
+    },
+    regioes,
+  };
+}
+
+function normalizarRegiao(bruto: any, habilidades: string[]) {
+  const missoesBrutas = Array.isArray(bruto?.missoes) ? bruto.missoes : [];
+  if (missoesBrutas.length < 3) throw new ErroUsuario("Região gerada incompleta. Toque em continuar para tentar de novo.");
+  const missoes = missoesBrutas.slice(0, 3).map((m: any, i: number) => {
+    const habilidade = texto(m?.habilidade, habilidades[i] || `Habilidade ${i + 1}`);
+    const licao = m?.licao || {};
+    const quiz = (Array.isArray(m?.quiz) ? m.quiz : []).slice(0, 3).map(normalizarPergunta);
+    const perguntasBoss = (Array.isArray(m?.boss?.perguntas) ? m.boss.perguntas : []).slice(0, 5).map(normalizarPergunta);
+    while (perguntasBoss.length < 5 && quiz.length) perguntasBoss.push(quiz[perguntasBoss.length % quiz.length]);
+    return {
+      habilidade,
+      monstro: {
+        nome: texto(m?.monstro?.nome, `Guardião de ${habilidade}`),
+        descricao: texto(m?.monstro?.descricao, ""),
+        emoji: texto(m?.monstro?.emoji, "👾"),
+      },
+      licao: {
+        conceito: texto(licao.conceito, ""),
+        passos: listaTexto(licao.passos),
+        exemplo: texto(licao.exemplo, ""),
+        armadilhas: listaTexto(licao.armadilhas),
+        frase: texto(licao.frase, ""),
+        cenas: (Array.isArray(licao.cenas) ? licao.cenas : [])
+          .filter((c: any) => texto(c?.narracao, ""))
+          .map((c: any, j: number) => ({ titulo: texto(c?.titulo, `Cena ${j + 1}`), narracao: c.narracao })),
+        flashcards: (Array.isArray(licao.flashcards) ? licao.flashcards : [])
+          .filter((f: any) => texto(f?.frente, "") && texto(f?.verso, ""))
+          .map((f: any) => ({ frente: f.frente, verso: f.verso })),
+      },
+      quiz,
+      boss: { nome: texto(m?.boss?.nome, `Chefão de ${habilidade}`), perguntas: perguntasBoss },
+    };
+  });
+  return { missoes };
+}
+
 // Geração em ETAPAS SALVAS: etapa 0 = mapa (título, tema, regiões);
 // etapas 1..4 = uma região por vez. Cada chamada faz UMA etapa e salva,
-// então nunca estoura o timeout (lição do espaço Muse).
+// então nunca estoura o timeout (lição do espaço Muse). O uso é registrado
+// UMA vez por etapa; a repetição interna por JSON inválido não recobra.
 export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const { sb, user } = await usuarioAtual();
@@ -26,16 +206,15 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
     await registrarUso(sb, "geracao");
 
     if (etapa === 0) {
-      const { texto } = await gerarTexto(
+      const mapa = await gerarJson(
         `Você cria um jogo de estudo RPG em português. Assunto: "${camp.assunto}". Tema visual: "${temaDesc}".\n` +
           `Material de base:\n${material}\n\n` +
-          `Responda SOMENTE com JSON válido neste formato:\n` +
-          `{"titulo":"título da campanha no tema","tema":{"nome":"nome do tema","corPrimaria":"#hex","corFundo":"#hex","vocabulario":{"missao":"como chamar missão","boss":"como chamar o chefão","xp":"como chamar XP"}},` +
-          `"regioes":[{"nome":"nome da região no tema","descricao":"1 frase","habilidades":["habilidade 1","habilidade 2","habilidade 3"]}]}\n` +
-          `Exatamente 4 regiões, cada uma com exatamente 3 habilidades do assunto, em ordem de dificuldade crescente.`
+          `Monte o mapa da campanha: título no tema, tema com cores em hexadecimal e vocabulário próprio, ` +
+          `e exatamente 4 regiões, cada uma com nome no tema, descrição de 1 frase e exatamente 3 habilidades do assunto, em ordem de dificuldade crescente.`,
+        schemaMapa,
+        (bruto) => normalizarMapa(bruto, camp.assunto),
+        { maxTokens: 4096 }
       );
-      const mapa = extrairJson<any>(texto);
-      if (!Array.isArray(mapa.regioes) || mapa.regioes.length !== 4) throw new Error("Mapa gerado incompleto. Toque em continuar para tentar de novo.");
       const conteudo = { titulo: mapa.titulo, temaGerado: mapa.tema, regioes: mapa.regioes.map((r: any) => ({ ...r, missoes: [] })) };
       await sb.from("campanhas").update({
         titulo: mapa.titulo || camp.assunto,
@@ -48,27 +227,21 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
     const idx = etapa - 1;
     const regiao = camp.conteudo?.regioes?.[idx];
-    if (!regiao) throw new Error("Estado de geração inconsistente. Recrie a campanha.");
+    if (!regiao) throw new ErroUsuario("Estado de geração inconsistente. Recrie a campanha.");
     const habilidades: string[] = regiao.habilidades || [];
 
-    const { texto } = await gerarTexto(
+    const detalhe = await gerarJson(
       `Jogo de estudo RPG em português. Assunto: "${camp.assunto}". Tema visual: "${temaDesc}". Região: "${regiao.nome}".\n` +
         `Material de base:\n${material}\n\n` +
         `Para CADA habilidade desta lista, na ordem: ${JSON.stringify(habilidades)}\n` +
-        `Responda SOMENTE com JSON válido:\n` +
-        `{"missoes":[{"habilidade":"nome exato","monstro":{"nome":"nome do monstro ligado ao assunto E ao tema","descricao":"aparência em 1 frase","emoji":"um emoji que represente o monstro"},` +
-        `"licao":{"conceito":"explicação didática em 3-5 frases","passos":["passo 1","passo 2","passo 3"],"exemplo":"exemplo concreto","armadilhas":["erro comum 1","erro comum 2"],"frase":"frase pronta para falar numa prova/entrevista",` +
-        `"cenas":[{"titulo":"cena 1","narracao":"texto narrado da cena, 2-3 frases"},{"titulo":"cena 2","narracao":"..."},{"titulo":"cena 3","narracao":"..."},{"titulo":"cena 4","narracao":"..."}],` +
-        `"flashcards":[{"frente":"pergunta curta","verso":"resposta curta"},{"frente":"...","verso":"..."},{"frente":"...","verso":"..."}]},` +
-        `"quiz":[{"pergunta":"...","alternativas":["a","b","c","d"],"correta":0,"explicacao":"por que a certa é certa e as outras não"},` +
-        `{"pergunta":"...","alternativas":["a","b","c","d"],"correta":1,"explicacao":"..."},{"pergunta":"...","alternativas":["a","b","c","d"],"correta":2,"explicacao":"..."}],` +
-        `"boss":{"nome":"chefão ligado ao assunto e ao tema","perguntas":[{"pergunta":"...","alternativas":["a","b","c","d"],"correta":0,"explicacao":"..."},` +
-        `{"pergunta":"...","alternativas":["a","b","c","d"],"correta":1,"explicacao":"..."},{"pergunta":"...","alternativas":["a","b","c","d"],"correta":2,"explicacao":"..."},` +
-        `{"pergunta":"...","alternativas":["a","b","c","d"],"correta":3,"explicacao":"..."},{"pergunta":"...","alternativas":["a","b","c","d"],"correta":0,"explicacao":"..."}]}}]}\n` +
-        `Regras: exatamente 3 missões; alternativas plausíveis do mesmo assunto (nada de alternativa absurda); boss com exatamente 5 perguntas; monstros NUNCA genéricos — nome e aparência nascem do assunto específico da habilidade combinado com o tema.`
+        `Gere exatamente 3 missões. Cada missão: monstro com nome e aparência ligados ao assunto específico da habilidade combinado com o tema (NUNCA genérico) e um emoji que o represente; ` +
+        `lição com conceito didático em 3-5 frases, 3 passos, exemplo concreto, 2 armadilhas, frase pronta para prova/entrevista, 4 cenas de mini vídeo com narração de 2-3 frases cada e 3 flashcards; ` +
+        `quiz com exatamente 3 perguntas de 4 alternativas plausíveis do mesmo assunto (nada de alternativa absurda), índice da correta e explicação; ` +
+        `boss com nome ligado ao assunto e ao tema e exatamente 5 perguntas no mesmo formato do quiz.`,
+      schemaRegiao,
+      (bruto) => normalizarRegiao(bruto, habilidades),
+      { maxTokens: 16384 }
     );
-    const detalhe = extrairJson<any>(texto);
-    if (!Array.isArray(detalhe.missoes) || detalhe.missoes.length !== 3) throw new Error("Região gerada incompleta. Toque em continuar para tentar de novo.");
 
     const conteudo = camp.conteudo;
     conteudo.regioes[idx] = { ...regiao, missoes: detalhe.missoes };
@@ -87,7 +260,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
       rotulo: pronta ? "Campanha pronta!" : `Região ${idx + 1} pronta. Gerando região ${idx + 2} de 4…`,
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "A geração falhou nesta etapa.";
+    const msg = mensagemSegura(e, "A geração falhou nesta etapa. Tente de novo em instantes.");
     await sb.from("campanhas").update({ erro: msg }).eq("id", id);
     return NextResponse.json({ erro: `${msg} Seu material e o progresso estão salvos — toque em continuar para retomar de onde parou.` }, { status: 500 });
   }
