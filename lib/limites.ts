@@ -1,0 +1,38 @@
+import { limites } from "./config";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const tetoPorTipo: Record<string, number> = {
+  campanha: limites.campanhasDia,
+  geracao: limites.geracaoDia,
+  mestre: limites.mestreDia,
+  narracao: limites.narracaoDia,
+};
+
+const nomeAmigavel: Record<string, string> = {
+  campanha: "campanhas novas",
+  geracao: "etapas de geração",
+  mestre: "mensagens ao Mestre",
+  narracao: "narrações",
+};
+
+// Conta o uso ANTES de chamar a IA, no banco (por usuário/dia + global/dia),
+// para nunca estourar a cota gratuita. Lança erro em português ao atingir.
+export async function registrarUso(sb: SupabaseClient, tipo: string) {
+  const { data, error } = await sb.rpc("registrar_uso", {
+    p_tipo: tipo,
+    p_limite_usuario: tetoPorTipo[tipo] ?? 10,
+    p_limite_global: limites.globalDia,
+  });
+  if (error) {
+    throw new Error("Não consegui conferir seu limite de uso. Se o banco ainda não foi configurado, rode o SQL do README.");
+  }
+  if (!data?.ok) {
+    if (data?.motivo === "global") {
+      throw new Error("O limite diário total do site foi atingido para proteger a cota gratuita de IA. Volte amanhã.");
+    }
+    throw new Error(
+      `Você atingiu seu limite de hoje: ${tetoPorTipo[tipo]} ${nomeAmigavel[tipo] || tipo} por dia. Volte amanhã para continuar.`
+    );
+  }
+  return data as { ok: boolean; usado: number; limite: number };
+}
