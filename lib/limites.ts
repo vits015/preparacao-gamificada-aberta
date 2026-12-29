@@ -29,11 +29,26 @@ export async function registrarUso(sb: SupabaseClient, tipo: string) {
   }
   if (!data?.ok) {
     if (data?.motivo === "global") {
-      throw new ErroUsuario("O limite diário total do site foi atingido para proteger a cota gratuita de IA. Volte amanhã.");
+      throw new ErroUsuario("O limite diário total do site foi atingido para proteger a cota gratuita de IA. Volte amanhã.", "limite");
     }
     throw new ErroUsuario(
-      `Você atingiu seu limite de hoje: ${tetoPorTipo[tipo]} ${nomeAmigavel[tipo] || tipo} por dia. Volte amanhã para continuar.`
+      `Você atingiu seu limite de hoje: ${tetoPorTipo[tipo]} ${nomeAmigavel[tipo] || tipo} por dia. Volte amanhã para continuar.`,
+      "limite"
     );
   }
   return data as { ok: boolean; usado: number; limite: number };
+}
+
+// Devolve 1 uso quando a etapa falhou por recusa/erro da IA: falha nossa
+// não consome o limite do usuário (antes, cada clique em "continuar"
+// cobrava e a pessoa ficava sem poder continuar no mesmo dia). Best-effort:
+// se a função ainda não existe no banco (schema antigo), só loga — o site
+// não quebra, e rodar o schema.sql atualizado liga a devolução.
+export async function devolverUso(sb: SupabaseClient, tipo: string) {
+  try {
+    const { error } = await sb.rpc("devolver_uso", { p_tipo: tipo });
+    if (error) console.error("[devolverUso] não devolveu (rode o schema.sql atualizado):", error.message);
+  } catch (e) {
+    console.error("[devolverUso] falhou:", e);
+  }
 }

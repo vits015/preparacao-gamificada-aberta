@@ -23,6 +23,7 @@ export default function AppPage() {
   const [progresso, setProgresso] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [falha, setFalha] = useState<{ id: string; podeSimplificar: boolean } | null>(null);
 
   const carregar = useCallback(async () => {
     const r = await fetch("/api/campanhas");
@@ -38,11 +39,21 @@ export default function AppPage() {
     router.push("/");
   }
 
-  async function gerarEtapas(id: string) {
+  async function gerarEtapas(id: string, simplificado = false) {
     for (let i = 0; i < 8; i++) {
-      const r = await fetch(`/api/campanhas/${id}/gerar`, { method: "POST" });
+      const r = await fetch(`/api/campanhas/${id}/gerar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ simplificado }),
+      });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.erro || "A geração falhou nesta etapa.");
+      if (!r.ok) {
+        // Falhas repetidas da IA: a tela oferece gerar sem IA em vez de
+        // deixar a campanha travada no botão "continuar" para sempre.
+        setFalha({ id, podeSimplificar: Boolean(d.podeSimplificar) });
+        throw new Error(d.erro || "A geração falhou nesta etapa.");
+      }
+      setFalha(null);
       setProgresso(`${d.rotulo} (etapa ${d.etapa} de ${d.totalEtapas})`); avisarConsumoCota();
       if (d.pronta) return;
     }
@@ -76,10 +87,10 @@ export default function AppPage() {
     }
   }
 
-  async function continuar(id: string) {
+  async function continuar(id: string, simplificado = false) {
     setErro(""); setOcupado(true);
     try {
-      await gerarEtapas(id);
+      await gerarEtapas(id, simplificado);
       router.push(`/app/campanha/${id}`);
     } catch (err: any) {
       setErro(err.message || "Algo falhou.");
@@ -123,6 +134,12 @@ export default function AppPage() {
 
           {progresso && <p className="ok">{progresso}</p>}
           {erro && <p className="erro">{erro}</p>}
+          {falha?.podeSimplificar && (
+            <button type="button" className="botao secundario" disabled={ocupado}
+              onClick={() => continuar(falha.id, true)} style={{ width: "100%", marginBottom: 10 }}>
+              🛟 Gerar região simplificada sem IA e continuar o jogo
+            </button>
+          )}
           <button className="botao" disabled={ocupado} style={{ width: "100%" }}>
             {ocupado ? "Gerando seu jogo…" : "🎮 Criar campanha e jogar"}
           </button>
@@ -139,7 +156,14 @@ export default function AppPage() {
               <p className="suave">{c.assunto} · {c.xp} XP · {c.status === "pronta" ? "pronta" : `gerando (etapa ${c.estado_geracao?.etapa ?? 0} de 5)`}</p>
               {c.status === "pronta"
                 ? <Link className="botao" href={`/app/campanha/${c.id}`}>▶ Jogar</Link>
-                : <button className="botao" disabled={ocupado} onClick={() => continuar(c.id)}>Continuar geração</button>}
+                : <>
+                    <button className="botao" disabled={ocupado} onClick={() => continuar(c.id)}>Continuar geração</button>
+                    {(c.estado_geracao?.falhas ?? 0) >= 2 && (
+                      <button className="botao secundario" disabled={ocupado} onClick={() => continuar(c.id, true)}>
+                        🛟 Gerar simplificado sem IA
+                      </button>
+                    )}
+                  </>}
             </div>
           ))}
         </div>

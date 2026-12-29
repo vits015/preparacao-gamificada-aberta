@@ -143,3 +143,27 @@ end;
 $$;
 
 grant execute on function public.ler_cota() to authenticated;
+
+-- Devolve 1 uso quando a etapa falhou por recusa/erro da IA: falha do
+-- site não consome o limite diário do usuário.
+create or replace function public.devolver_uso(p_tipo text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null then
+    return jsonb_build_object('ok', false, 'motivo', 'sem_login');
+  end if;
+  update public.uso_diario set total = greatest(total - 1, 0)
+    where user_id = v_user and dia = current_date and tipo = p_tipo;
+  update public.uso_global set total = greatest(total - 1, 0)
+    where dia = current_date;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.devolver_uso(text) to authenticated;
