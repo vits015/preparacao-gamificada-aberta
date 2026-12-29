@@ -14,10 +14,10 @@ export default function Home() {
       <main className="wrap">
         <div className="cartao" style={{ textAlign: "center" }}>
           <div className="palco">
-            <Heroi tamanho={130} />
+            <Heroi tamanho={210} />
             <span className="vs">VS</span>
-            <Monstro semente="chefao-da-home" tamanho={150} chefe />
-            <Mestre tamanho={110} />
+            <Monstro semente="chefao-da-home" tamanho={240} chefe />
+            <Mestre tamanho={190} />
           </div>
           <h1>Você traz o material. O jogo nasce.</h1>
           <p className="suave">
@@ -30,8 +30,8 @@ export default function Home() {
 
         <div className="grade">
           {temas.map((t) => (
-            <div key={t.id} className="cartao">
-              <Monstro semente={t.id} tamanho={84} />
+            <div key={t.id} className="cartao cartao-tema">
+              <Monstro semente={t.id} tamanho={190} />
               <div><strong>{t.nome}</strong></div>
               <p className="suave">{t.desc}</p>
             </div>

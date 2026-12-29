@@ -78,7 +78,7 @@ export default function CampanhaPage() {
               <div className="grade">
                 {(r.missoes || []).map((m: any, mi: number) => (
                   <div key={mi} className="tema" onClick={() => setMissaoSel({ ...m, regiao: r.nome })}>
-                    <Monstro semente={`${m.monstro?.nome || ""}|${m.habilidade}|${camp.assunto}`} tamanho={104} />
+                    <Monstro semente={`${m.monstro?.nome || ""}|${m.habilidade}|${camp.assunto}`} tamanho={190} />
                     <strong>{m.habilidade}</strong>
                     <p className="suave" style={{ margin: "4px 0" }}>{m.monstro?.nome}</p>
                     <span className="botao" style={{ padding: "8px 14px", fontSize: 14 }}>{aba === "treino" ? "Treinar" : "Enfrentar"}</span>
@@ -221,9 +221,9 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
       <button className="botao secundario" onClick={() => { parar(); voltar(); }}>← Voltar ao mapa</button>
       <div className="cartao" style={{ textAlign: "center" }}>
         <div className="palco">
-          <Heroi tamanho={120} estado={batalha?.dano === "boss" ? "atacando" : batalha?.dano === "heroi" ? "dano" : "idle"} />
+          <Heroi tamanho={200} estado={batalha?.dano === "boss" ? "atacando" : batalha?.dano === "heroi" ? "dano" : "idle"} />
           <span className="vs">VS</span>
-          <Monstro semente={`${missao.monstro?.nome || ""}|${missao.habilidade}`} tamanho={140}
+          <Monstro semente={`${missao.monstro?.nome || ""}|${missao.habilidade}`} tamanho={220}
             estado={batalha?.dano === "boss" ? "dano" : batalha?.dano === "heroi" ? "atacando" : "idle"} />
         </div>
         <h2>{missao.habilidade}</h2>
@@ -286,7 +286,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
       </div>
 
       <div className="cartao">
-        <div className="palco"><Mestre tamanho={104} estado={mestreResp ? "vitoria" : "idle"} /></div><h3>O Mestre</h3>
+        <div className="palco"><Mestre tamanho={190} estado={mestreResp ? "vitoria" : "idle"} /></div><h3>O Mestre</h3>
         <p className="suave">Explique com suas palavras o que entendeu, ou tire uma dúvida.</p>
         <textarea rows={3} value={mestreMsg} onChange={(e) => setMestreMsg(e.target.value)} placeholder="Mestre, eu entendi que…" />
         <button className="botao" onClick={perguntarMestre}>Enviar ao Mestre</button>
@@ -299,9 +299,9 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
         {batalha && (
           <>
             <div className="palco">
-              <Heroi tamanho={128} estado={(fimBatalha ? (batalha.vidaHeroi > batalha.vidaBoss ? "vitoria" : "derrota") : batalha.dano === "boss" ? "atacando" : batalha.dano === "heroi" ? "dano" : "idle") as EstadoPersonagem} />
+              <Heroi tamanho={210} estado={(fimBatalha ? (batalha.vidaHeroi > batalha.vidaBoss ? "vitoria" : "derrota") : batalha.dano === "boss" ? "atacando" : batalha.dano === "heroi" ? "dano" : "idle") as EstadoPersonagem} />
               <span className="vs">VS</span>
-              <Monstro semente={`${missao.boss?.nome || "chefao"}|${missao.habilidade}`} tamanho={152} chefe
+              <Monstro semente={`${missao.boss?.nome || "chefao"}|${missao.habilidade}`} tamanho={250} chefe
                 estado={(fimBatalha ? (batalha.vidaBoss <= batalha.vidaHeroi ? "derrota" : "vitoria") : batalha.dano === "boss" ? "dano" : batalha.dano === "heroi" ? "atacando" : "idle") as EstadoPersonagem} />
               {batalha.dano && !fimBatalha && (
                 <span key={batalha.pergunta} className="dano-flutuante" style={batalha.dano === "boss" ? { right: "18%" } : { left: "18%" }}>-20</span>

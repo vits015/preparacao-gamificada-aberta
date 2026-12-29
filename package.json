@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/extrair-personagens.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/extrair-personagens.mjs",
     "build": "next build",
     "start": "next start"
   },

@@ -95,7 +95,7 @@ export default function AppPage() {
         <button className="botao secundario" onClick={sair}>Sair</button>
       </header>
       <main className="wrap">
-        <div className="palco"><Heroi tamanho={104} /><span className="vs">VS</span><Monstro semente="portal-nova-campanha" tamanho={116} /></div>
+        <div className="palco"><Heroi tamanho={190} /><span className="vs">VS</span><Monstro semente="portal-nova-campanha" tamanho={210} /></div>
         <PainelCota />
         <form className="cartao" onSubmit={criar}>
           <h2>Nova preparação</h2>
@@ -113,7 +113,7 @@ export default function AppPage() {
           <div className="grade" style={{ margin: "10px 0" }}>
             {temas.map((t) => (
               <div key={t.id} className={`tema ${!temaPrompt && temaTemplate === t.id ? "ativo" : ""}`} onClick={() => { setTemaTemplate(t.id); setTemaPrompt(""); }}>
-                <Monstro semente={t.id} tamanho={72} />
+                <Monstro semente={t.id} tamanho={180} />
                 <div><strong>{t.nome}</strong></div><p className="suave" style={{ margin: "4px 0 0" }}>{t.desc}</p>
               </div>
             ))}
@@ -134,7 +134,7 @@ export default function AppPage() {
         <div className="grade">
           {campanhas.map((c) => (
             <div key={c.id} className="cartao">
-              <Monstro semente={c.titulo + c.assunto} tamanho={84} chefe={c.status === "pronta"} />
+              <Monstro semente={c.titulo + c.assunto} tamanho={170} chefe={c.status === "pronta"} />
               <div><strong>{c.titulo}</strong></div>
               <p className="suave">{c.assunto} · {c.xp} XP · {c.status === "pronta" ? "pronta" : `gerando (etapa ${c.estado_geracao?.etapa ?? 0} de 5)`}</p>
               {c.status === "pronta"

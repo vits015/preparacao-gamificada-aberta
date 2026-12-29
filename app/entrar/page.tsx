@@ -59,7 +59,7 @@ export default function Entrar() {
   return (
     <main className="wrap" style={{ maxWidth: 520 }}>
       <div className="cartao">
-        <div className="palco"><Heroi tamanho={110} estado="vitoria" /></div>
+        <div className="palco"><Heroi tamanho={200} estado="vitoria" /></div>
         <h1 style={{ textAlign: "center" }}>{modo === "criar" ? "Criar conta" : "Entrar"}</h1>
         <button className="botao google" onClick={google}>Continuar com Google</button>
         <p className="suave" style={{ textAlign: "center" }}>ou com e-mail e senha</p>
