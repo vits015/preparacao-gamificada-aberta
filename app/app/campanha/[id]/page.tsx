@@ -51,7 +51,7 @@ export default function CampanhaPage() {
 
         <PainelCota />
         {missaoSel ? (
-          <Missao campanhaId={id} missao={missaoSel} voltar={() => { setMissaoSel(null); carregar(); }} />
+          <Missao campanhaId={id} missao={missaoSel} assunto={camp.assunto} tema={camp.tema?.prompt || camp.conteudo?.tema?.nome || camp.tema?.template || ""} voltar={() => { setMissaoSel(null); carregar(); }} />
         ) : aba === "registro" ? (
           <div className="cartao">
             <h2>Histórico de tentativas</h2>
@@ -78,7 +78,7 @@ export default function CampanhaPage() {
               <div className="grade">
                 {(r.missoes || []).map((m: any, mi: number) => (
                   <div key={mi} className="tema" onClick={() => setMissaoSel({ ...m, regiao: r.nome })}>
-                    <Monstro semente={`${m.monstro?.nome || ""}|${m.habilidade}|${camp.assunto}`} tamanho={190} />
+                    <Monstro semente={`${camp.assunto}|${m.habilidade}|${m.monstro?.nome || ""}|${camp.tema?.prompt || camp.tema?.template || ""}`} tamanho={190} />
                     <strong>{m.habilidade}</strong>
                     <p className="suave" style={{ margin: "4px 0" }}>{m.monstro?.nome}</p>
                     <span className="botao" style={{ padding: "8px 14px", fontSize: 14 }}>{aba === "treino" ? "Treinar" : "Enfrentar"}</span>
@@ -94,7 +94,7 @@ export default function CampanhaPage() {
   );
 }
 
-function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: any; voltar: () => void }) {
+function Missao({ campanhaId, missao, assunto, tema, voltar }: { campanhaId: string; missao: any; assunto: string; tema: string; voltar: () => void }) {
   const [cena, setCena] = useState(0);
   const [tocando, setTocando] = useState(false);
   const [erro, setErro] = useState("");
@@ -194,19 +194,20 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
     const q = missao.boss.perguntas[batalha.pergunta];
     const acertou = idx === q.correta;
     efeito(acertou ? "espada" : "dano");
-    const vidaBoss = Math.max(0, batalha.vidaBoss - (acertou ? 20 : 0));
-    const vidaHeroi = Math.max(0, batalha.vidaHeroi - (acertou ? 0 : 20));
+    const vidaBoss = Math.max(0, batalha.vidaBoss - (acertou ? 30 : 0));
+    const vidaHeroi = Math.max(0, batalha.vidaHeroi - (acertou ? 0 : 30));
     registrar("boss", q.pergunta, q.alternativas[idx], acertou,
       `${acertou ? "Acertou!" : `Errou. Certa: ${q.alternativas[q.correta]}.`} ${q.explicacao}`, acertou ? 20 : 0);
     setBatalha({
       pergunta: batalha.pergunta + 1,
       vidaBoss, vidaHeroi,
-      feedback: `${acertou ? "⚔️ Você deu 20 de dano no chefão!" : "💥 O chefão revidou: você tomou 20 de dano."} ${q.explicacao}`,
+      feedback: `${acertou ? "⚔️ Você deu 30 de dano no chefão!" : "💥 O chefão revidou: você tomou 30 de dano."} ${q.explicacao}`,
       dano: acertou ? "boss" : "heroi",
     });
   }
 
-  const fimBatalha = batalha && (batalha.pergunta >= 5 || batalha.vidaBoss <= 0 || batalha.vidaHeroi <= 0);
+  const totalPerguntas = Math.min(5, missao.boss?.perguntas?.length || 5);
+  const fimBatalha = batalha && (batalha.pergunta >= totalPerguntas || batalha.vidaBoss <= 0 || batalha.vidaHeroi <= 0);
   const fimAnterior = useRef(false);
   useEffect(() => {
     if (fimBatalha && !fimAnterior.current && batalha) {
@@ -223,7 +224,7 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
         <div className="palco">
           <Heroi tamanho={200} estado={batalha?.dano === "boss" ? "atacando" : batalha?.dano === "heroi" ? "dano" : "idle"} />
           <span className="vs">VS</span>
-          <Monstro semente={`${missao.monstro?.nome || ""}|${missao.habilidade}`} tamanho={220}
+          <Monstro semente={`${assunto}|${missao.habilidade}|${missao.monstro?.nome || ""}|${tema}`} tamanho={220}
             estado={batalha?.dano === "boss" ? "dano" : batalha?.dano === "heroi" ? "atacando" : "idle"} />
         </div>
         <h2>{missao.habilidade}</h2>
@@ -295,31 +296,31 @@ function Missao({ campanhaId, missao, voltar }: { campanhaId: string; missao: an
 
       <div className="cartao">
         <h3>🐉 Batalha: {missao.boss?.nome}</h3>
-        {!batalha && <button className="botao" onClick={() => { tocarMusica("batalha"); efeito("monstro", missao.boss?.nome || "chefao"); setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" }); }}>⚔️ Enfrentar o chefão (5 perguntas)</button>}
+        {!batalha && <button className="botao" onClick={() => { tocarMusica("batalha"); efeito("monstro", missao.boss?.nome || "chefao"); setBatalha({ pergunta: 0, vidaBoss: 90, vidaHeroi: 90, feedback: "", dano: "" }); }}>⚔️ Enfrentar o chefão (90 HP · 30 de dano por acerto)</button>}
         {batalha && (
           <>
             <div className="palco">
               <Heroi tamanho={210} estado={(fimBatalha ? (batalha.vidaHeroi > batalha.vidaBoss ? "vitoria" : "derrota") : batalha.dano === "boss" ? "atacando" : batalha.dano === "heroi" ? "dano" : "idle") as EstadoPersonagem} />
               <span className="vs">VS</span>
-              <Monstro semente={`${missao.boss?.nome || "chefao"}|${missao.habilidade}`} tamanho={250} chefe
+              <Monstro semente={`${assunto}|${missao.habilidade}|${missao.boss?.nome || ""}|${missao.monstro?.nome || ""}|${tema}`} tamanho={250} chefe
                 estado={(fimBatalha ? (batalha.vidaBoss <= batalha.vidaHeroi ? "derrota" : "vitoria") : batalha.dano === "boss" ? "dano" : batalha.dano === "heroi" ? "atacando" : "idle") as EstadoPersonagem} />
-              {batalha.dano && !fimBatalha && (
-                <span key={batalha.pergunta} className="dano-flutuante" style={batalha.dano === "boss" ? { right: "18%" } : { left: "18%" }}>-20</span>
+              {batalha.dano && (
+                <span key={batalha.pergunta} className="dano-flutuante" style={batalha.dano === "boss" ? { right: "18%" } : { left: "18%" }}>-30</span>
               )}
             </div>
             <p>Chefão — {batalha.vidaBoss} HP</p>
-            <div className={`barra vida-boss ${batalha.dano === "boss" ? "dano" : ""}`}><div style={{ width: `${batalha.vidaBoss}%` }} /></div>
+            <div className={`barra vida-boss ${batalha.dano === "boss" ? "dano" : ""}`}><div style={{ width: `${(batalha.vidaBoss / 90) * 100}%` }} /></div>
             <p>Você — {batalha.vidaHeroi} HP</p>
-            <div className={`barra vida-heroi ${batalha.dano === "heroi" ? "dano" : ""}`}><div style={{ width: `${batalha.vidaHeroi}%` }} /></div>
+            <div className={`barra vida-heroi ${batalha.dano === "heroi" ? "dano" : ""}`}><div style={{ width: `${(batalha.vidaHeroi / 90) * 100}%` }} /></div>
             {batalha.feedback && <p>{batalha.feedback}</p>}
             {fimBatalha ? (
               <>
                 <h3>{batalha.vidaBoss <= 0 || batalha.vidaBoss < batalha.vidaHeroi ? "🏆 Vitória! Chefão derrotado." : "💀 Você caiu. Treine e tente de novo."}</h3>
-                <button className="botao" onClick={() => { tocarMusica("batalha"); setBatalha({ pergunta: 0, vidaBoss: 100, vidaHeroi: 100, feedback: "", dano: "" }); }}>Revanche</button>
+                <button className="botao" onClick={() => { tocarMusica("batalha"); setBatalha({ pergunta: 0, vidaBoss: 90, vidaHeroi: 90, feedback: "", dano: "" }); }}>Revanche</button>
               </>
             ) : (
               <>
-                <strong>Pergunta {batalha.pergunta + 1} de 5: {missao.boss.perguntas[batalha.pergunta].pergunta}</strong>
+                <strong>Pergunta {batalha.pergunta + 1} de {totalPerguntas}: {missao.boss.perguntas[batalha.pergunta].pergunta}</strong>
                 {missao.boss.perguntas[batalha.pergunta].alternativas.map((alt: string, ai: number) => (
                   <button key={ai} className="alternativa" onClick={() => responderBoss(ai)}>{alt}</button>
                 ))}

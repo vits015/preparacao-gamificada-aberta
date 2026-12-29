@@ -36,7 +36,8 @@ const POR_PALAVRA: [RegExp, string][] = [
   [/marinheiro|porto|navio|doca|capit[aã]o/i, "marinheiro"],
   [/kraken|lula|mar\b|oceano|praia/i, "kraken"],
   [/golem|pedra|rocha|montanha/i, "golem"],
-  [/gato|felino/i, "gato-mago"],
+  [/gatinh|gato|gata|felino|bichano/i, "gato-mago"],
+  [/cachorro|cao|cão|pet|animal/i, "gato-mago"],
   [/f[eê]nix|fogo|chama|inc[eê]ndio/i, "fenix"],
   [/esqueleto|ossos|caveira/i, "esqueleto-pirata"],
   [/alien|extraterrestre|ufo|ovni/i, "alien"],
@@ -70,8 +71,17 @@ export function personagemDoMonstro(semente: string, chefe = false): string {
   const s = (semente || "").trim();
   if (POR_TEMA[s]) return POR_TEMA[s];
   if (s === "chefao-da-home" || s === "portal-nova-campanha") return "boss-dragao";
-  for (const [re, nome] of POR_PALAVRA) if (re.test(s)) return nome;
-  if (chefe && hash(s) % 3 === 0) return "boss-dragao";
+  // Semente em segmentos separados por "|" em ordem de prioridade:
+  // assunto | habilidade | nome do chefão/monstro | tema. O assunto manda:
+  // campanha de gatinhos tem chefão felino mesmo com tema de piratas, e
+  // nunca cai num dragão genérico fixo.
+  const segmentos = s.split("|").map((x) => x.trim()).filter(Boolean);
+  for (const seg of segmentos) {
+    for (const [re, nome] of POR_PALAVRA) if (re.test(seg)) return nome;
+    if (POR_TEMA[seg]) return POR_TEMA[seg];
+  }
+  // Sem palavra conhecida: variação estável derivada do contexto inteiro
+  // (mesma campanha/missão, mesmo chefão; assuntos diferentes variam).
   return TODOS[hash(s) % TODOS.length];
 }
 
